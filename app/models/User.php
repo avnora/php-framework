@@ -12,6 +12,7 @@ class User extends DbModel
     public string $firstname = '';
     public string $lastname = '';
     public string $confirmPassword = '';
+    public string $role = 'user';
     public ?string $created_at = '';
 
     public static function tableName(): string
@@ -21,7 +22,7 @@ class User extends DbModel
 
     public function attributes(): array
     {
-        return ['firstname', 'lastname', 'email', 'password'];
+        return ['firstname', 'lastname', 'email', 'password', 'role'];
     }
 
     public static function primaryKey(): string
