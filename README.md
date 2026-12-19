@@ -1,71 +1,39 @@
-<p align="center" style="margin: 64px 0 80px;">
-  <picture>
-    <source media="(prefers-color-scheme: dark)" srcset=".github/assets/logo-dark.svg">
-    <img alt="Avnora" src=".github/assets/logo-light.svg" height="56">
-  </picture>
-</p>
+[![Avnora Logo](https://raw.githubusercontent.com/avnora/.github/main/profile/assets/logo.svg)](https://github.com/avnora/php-framework)
 
 ## About AvnoraPHP
 
-> **Note:** This repository contains the core code of the AvnoraPHP framework. If you want to build an application using AvnoraPHP, start with the [Quick Start](#quick-start).
+> **Note:** This repository contains the core code of the AvnoraPHP framework. If you want to build an application using AvnoraPHP, visit the main [AvnoraPHP repository](https://github.com/avnora/php-framework).
 
-**AvnoraPHP is a full-stack PHP framework for building ambitious web applications.**
+AvnoraPHP is a full-stack PHP framework built for ambitious applications. We believe building software should be a productive, rewarding experience from day one. AvnoraPHP gives you everything you need out of the box by handling the foundational pieces of modern web development, such as:
 
-We believe building software should be a productive, rewarding experience from day one. AvnoraPHP gives you everything you need out of the box, including routing, database access, authentication, queues, caching, validation, security, logging, testing, and developer tooling.
+- [Simple, fast routing engine](https://github.com/avnora/php-framework/blob/main/DOCS.md#routing)
+- Expressive [request validation](https://github.com/avnora/php-framework/blob/main/DOCS.md#validation)
+- Multiple back-ends for [session](https://github.com/avnora/php-framework/blob/main/DOCS.md#sessions) and [cache](https://github.com/avnora/php-framework/blob/main/DOCS.md#cache) storage
+- Expressive, intuitive [database ORM](https://github.com/avnora/php-framework/blob/main/DOCS.md#models)
+- Database agnostic [schema migrations](https://github.com/avnora/php-framework/blob/main/DOCS.md#migrations)
+- [Robust background job processing](https://github.com/avnora/php-framework/blob/main/DOCS.md#queues)
+- [Concurrent task management](https://github.com/avnora/php-framework/blob/main/DOCS.md#tasks)
+- [Real-time event broadcasting](https://github.com/avnora/php-framework/blob/main/DOCS.md#broadcasting)
+- Modern full-stack frontend integration
 
----
+AvnoraPHP is accessible, yet powerful, providing tools needed for large, robust applications. A superb combination of simplicity, elegance, and innovation gives you a complete toolset required to build any application with which you are tasked.
 
-## Quick Start
+## Learning AvnoraPHP
 
-```sh
-php avnora key:generate
-php avnora migrate
-php avnora serve
-```
+AvnoraPHP has extensive and thorough [documentation](https://github.com/avnora/php-framework/blob/main/DOCS.md), making it a breeze to get started with the framework. If you're new to AvnoraPHP, start with the [Quick Start](https://github.com/avnora/php-framework/blob/main/DOCS.md#quick-start).
 
-Visit:
-- `http://localhost:7272/` — AvnoraPHP welcome page
-- `http://localhost:7272/docs` — Auto-generated OpenAPI 3.0 explorer
-- `http://localhost:7272/health` — System health & metrics actuator
+## Contributing
 
----
+We welcome bug reports and feature ideas as [issues](https://github.com/avnora/php-framework/issues). This repository doesn't accept pull requests from outside contributors. Instead, once the Avnora team approves an issue, an agent makes the change and opens the pull request.
 
-## Core Capabilities
+## Code of Conduct
 
-- **Router & DI Container:** Named routes, route groups, PHP 8 attribute routing (`#[Get]`, `#[Post]`, `#[Put]`, `#[Patch]`, `#[Delete]`), Express-style + controller middleware pipelines, and `ReflectionClass` auto-wiring.
-- **Database, Schema & ORM:** Isolated `QueryBuilder`, cross-DB `Schema` Builder (SQLite, MySQL, PostgreSQL), `DbModel` Active Record (`hasOne`, `hasMany`, `belongsTo`, `with()`), `SoftDeletes`, transactions, and query profiler.
-- **Unified Auth & Security:** Session auth + Sanctum-style SHA-256 Bearer tokens (`Auth::createToken()`), 2FA `Totp` (RFC 6238), `Gate` RBAC + `RoleMiddleware`, 10-layer security headers, CSRF, rate limiting, `IdempotencyMiddleware`, `SignedUrl`, and AES-256-GCM encryption.
-- **Modern Backend Batteries:** `Event` bus (sync & queued), `Queue` background jobs, `Scheduler` cron engine, `Cache`, `Storage`, `Http` resilient client, `Lock`, `Audit`, `Feature` flags, `Lang` (`__()`), `Dto`, `Resource`, and `Sse` real-time streaming.
-- **Developer Experience:** Interactive `Debugger` (code frames + stack trace + `dd()`/`dump()`), `TestCase` & `HttpTestCase` runner, `tinker` REPL, and FrankenPHP `deploy:init`.
+In order to ensure that the Avnora community is welcoming to all, please review and abide by the [Code of Conduct](https://github.com/avnora/.github/blob/main/CODE_OF_CONDUCT.md).
 
-## Project Structure
+## Security Vulnerabilities
 
-```text
-app/
-  controllers/       Application controllers
-  middlewares/       Application middleware aliases
-  models/            User, EmailLog, SystemSetting
-core/                Framework kernel and services
-core/middlewares/    Auth, CORS, CSRF, idempotency, rate-limit, role
-migrations/          Versioned database migrations
-routes/              HTTP routes
-resources/views/     Server-rendered views
-tests/               Framework and parity tests
-```
-
----
-
-## CLI Reference (`php avnora`)
-
-| Category | Commands |
-|---|---|
-| **Database** | `migrate`, `migrate:rollback [N]`, `migrate:fresh`, `migrate:status`, `seed [NAME]` |
-| **Generators** | `make:controller`, `make:model`, `make:middleware`, `make:migration`, `make:seeder`, `make:view`, `make:job`, `make:dto`, `make:resource`, `make:event` |
-| **Queue & Cache** | `queue:work [--once]`, `cache:clear`, `schedule:run` |
-| **Diagnostics & Ops** | `serve [PORT]`, `test`, `tinker`, `route:list`, `health`, `docs:generate`, `security:audit`, `about`, `optimize`, `optimize:clear`, `deploy:init`, `key:generate`, `down` / `up` |
-
----
+Please review [our security policy](https://github.com/avnora/php-framework/security/policy) on how to report security vulnerabilities.
 
 ## License
 
-MIT — see [LICENSE](LICENSE).
+AvnoraPHP is open-sourced software licensed under the [MIT license](https://github.com/avnora/php-framework/blob/main/LICENSE).
