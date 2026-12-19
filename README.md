@@ -3,9 +3,13 @@
   <img alt="AvnoraPHP" src=".github/assets/logo-light.svg" height="56">
 </picture>
 
-**Flagship PHP framework** from **AVNORA** — *Engineering What's Next.*
+# About AvnoraPHP
 
-AvnoraPHP is a fast, zero-bloat PHP 8.4+ framework designed for developers who want Laravel-grade productivity with minimal overhead, strict typing, and built-in security.
+> **Note:** This repository contains the core code of the AvnoraPHP framework. If you want to build an application using AvnoraPHP, start with the [Quick Start](#quick-start).
+
+**AvnoraPHP is a full-stack PHP framework for building ambitious web applications.**
+
+We believe building software should be a productive, rewarding experience from day one. AvnoraPHP gives you everything you need out of the box, including routing, database access, authentication, queues, caching, validation, security, logging, testing, and developer tooling.
 
 ---
 
