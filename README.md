@@ -36,6 +36,21 @@ Visit:
 - **Modern Backend Batteries:** `Event` bus (sync & queued), `Queue` background jobs, `Scheduler` cron engine, `Cache`, `Storage`, `Http` resilient client, `Lock`, `Audit`, `Feature` flags, `Lang` (`__()`), `Dto`, `Resource`, and `Sse` real-time streaming.
 - **Developer Experience:** Interactive `Debugger` (code frames + stack trace + `dd()`/`dump()`), `TestCase` & `HttpTestCase` runner, `tinker` REPL, and FrankenPHP `deploy:init`.
 
+## Project Structure
+
+```text
+app/
+  controllers/       Application controllers
+  middlewares/       Application middleware aliases
+  models/            User, EmailLog, SystemSetting
+core/                Framework kernel and services
+core/middlewares/    Auth, CORS, CSRF, idempotency, rate-limit, role
+migrations/          Versioned database migrations
+routes/              HTTP routes
+resources/views/     Server-rendered views
+tests/               Framework and parity tests
+```
+
 ---
 
 ## CLI Reference (`php avnora`)
