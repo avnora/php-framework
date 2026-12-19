@@ -1,0 +1,637 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+$rootDir = __DIR__;
+
+// Load Composer Autoloader
+$autoload = $rootDir . '/vendor/autoload.php';
+if (file_exists($autoload)) {
+    require_once $autoload;
+}
+
+require_once $rootDir . '/core/Application.php';
+require_once $rootDir . '/core/DotEnv.php';
+require_once $rootDir . '/core/utils.php';
+
+// Fallback manual autoloader for Avnora internal classes
+spl_autoload_register(function ($class) use ($rootDir) {
+    if (class_exists($class, false)) {
+        return;
+    }
+    $class = str_replace('\\', DIRECTORY_SEPARATOR, $class);
+    $file = $rootDir . DIRECTORY_SEPARATOR . $class . '.php';
+    if (file_exists($file)) {
+        require_once $file;
+    }
+});
+
+use core\Application;
+use core\Cache;
+use core\Debugger;
+use core\Health;
+use core\OpenApi;
+use core\Queue;
+use core\Scheduler;
+
+// --- Neat CLI Formatting Helpers ---
+function cliSupportsColor(): bool
+{
+    if (DIRECTORY_SEPARATOR === '\\') {
+        return getenv('ANSICON') !== false || getenv('WT_SESSION') !== false || (function_exists('sapi_windows_vt100_support') && @sapi_windows_vt100_support(STDOUT));
+    }
+    return function_exists('posix_isatty') && @posix_isatty(STDOUT);
+}
+
+function cliColor(string $text, string $code): string
+{
+    static $color = null;
+    if ($color === null) {
+        $color = cliSupportsColor();
+    }
+    return $color ? "\033[{$code}m{$text}\033[0m" : $text;
+}
+
+function cliHeader(string $title, string $sub = "Engineering What's Next."): void
+{
+    $l1 = "  ⚡ AVNORA  ::  $title";
+    $l2 = "  $sub";
+    $w = max(mb_strlen($l1), mb_strlen($l2), 62) + 2;
+    $pad1 = $l1 . str_repeat(' ', $w - mb_strlen($l1));
+    $pad2 = $l2 . str_repeat(' ', $w - mb_strlen($l2));
+    echo "\n" . cliColor("  ╭" . str_repeat('─', $w) . "╮", "35") . "\n";
+    echo cliColor("  │", "35") . cliColor($pad1, "1;37") . cliColor("│", "35") . "\n";
+    echo cliColor("  │", "35") . cliColor($pad2, "90") . cliColor("│", "35") . "\n";
+    echo cliColor("  ╰" . str_repeat('─', $w) . "╯", "35") . "\n\n";
+}
+
+function cliOk(string $msg): void
+{
+    echo "  " . cliColor("✔", "1;32") . "  $msg\n";
+}
+
+function cliInfo(string $msg): void
+{
+    echo "  " . cliColor("◆", "1;36") . "  $msg\n";
+}
+
+function cliWarn(string $msg): void
+{
+    echo "  " . cliColor("▲", "1;33") . "  $msg\n";
+}
+
+function cliErr(string $msg, int $exitCode = 1): never
+{
+    echo "  " . cliColor("✖", "1;31") . "  $msg\n\n";
+    exit($exitCode);
+}
+
+function createFile(string $dir, string $name, string $suffix, string $content): string
+{
+    global $rootDir;
+    if ($suffix !== '' && !str_ends_with($name, $suffix)) {
+        $name .= $suffix;
+    }
+    $relPath = "$dir/$name.php";
+    $path = "$rootDir/$relPath";
+    if (!is_dir(dirname($path))) {
+        @mkdir(dirname($path), 0775, true);
+    }
+    if (file_exists($path)) {
+        cliErr("File already exists: $relPath");
+    }
+    file_put_contents($path, $content);
+    return $relPath;
+}
+
+if (file_exists($rootDir . '/.env')) {
+    (new \core\DotEnv($rootDir . '/.env'))->load();
+}
+
+$config = require $rootDir . '/config.php';
+$app = new Application($rootDir, $config);
+
+$command = $argv[1] ?? 'help';
+
+switch ($command) {
+    case 'migrate':
+        cliHeader('Database Migrations');
+        $app->db->applyMigrations();
+        echo "\n";
+        break;
+
+    case 'migrate:rollback':
+        cliHeader('Rollback Migrations');
+        $steps = isset($argv[2]) ? (int)$argv[2] : 1;
+        $app->db->rollbackMigrations($steps);
+        echo "\n";
+        break;
+
+    case 'migrate:fresh':
+        cliHeader('Fresh Migration');
+        $app->db->freshMigrations();
+        echo "\n";
+        break;
+
+    case 'migrate:status':
+        cliHeader('Migration Status');
+        $app->db->migrationStatus();
+        break;
+
+    case 'seed':
+        cliHeader('Database Seeder');
+        $app->db->runSeeders($argv[2] ?? null);
+        echo "\n";
+        break;
+
+    case 'make:controller':
+        cliHeader('Generator · Controller');
+        $name = $argv[2] ?? null;
+        if (!$name) cliErr("Provide a controller name. Example: php avnora make:controller PostController");
+        $class = str_ends_with($name, 'Controller') ? $name : $name . 'Controller';
+        $rel = createFile('app/controllers', $name, 'Controller', "<?php\n\ndeclare(strict_types=1);\n\nnamespace app\\controllers;\n\nuse core\\Controller;\nuse core\\Request;\n\nclass $class extends Controller\n{\n    public function index(Request \$request)\n    {\n        return \$this->render('index');\n    }\n}\n");
+        cliOk("Created $rel");
+        echo "\n";
+        break;
+
+    case 'make:model':
+        cliHeader('Generator · Model');
+        $name = $argv[2] ?? null;
+        if (!$name) cliErr("Provide a model name. Example: php avnora make:model Post");
+        $table = strtolower($name) . 's';
+        $rel = createFile('app/models', $name, '', "<?php\n\ndeclare(strict_types=1);\n\nnamespace app\\models;\n\nuse core\\DbModel;\n\nclass $name extends DbModel\n{\n    public static function tableName(): string { return '$table'; }\n    public function attributes(): array { return []; }\n    public function rules(): array { return []; }\n    public static function primaryKey(): string { return 'id'; }\n}\n");
+        cliOk("Created $rel (table: $table)");
+        echo "\n";
+        break;
+
+    case 'make:middleware':
+        cliHeader('Generator · Middleware');
+        $name = $argv[2] ?? null;
+        if (!$name) cliErr("Provide a middleware name. Example: php avnora make:middleware RoleMiddleware");
+        $class = str_ends_with($name, 'Middleware') ? $name : $name . 'Middleware';
+        $rel = createFile('app/middlewares', $name, 'Middleware', "<?php\n\ndeclare(strict_types=1);\n\nnamespace app\\middlewares;\n\nuse core\\Request;\nuse core\\Response;\n\nclass $class\n{\n    public function __invoke(Request \$request, Response \$response, callable \$next)\n    {\n        return \$next();\n    }\n}\n");
+        cliOk("Created $rel");
+        echo "\n";
+        break;
+
+    case 'make:view':
+        cliHeader('Generator · View');
+        $name = $argv[2] ?? null;
+        if (!$name) cliErr("Provide a view name. Example: php avnora make:view posts/index");
+        $rel = "resources/views/$name.php";
+        $path = "$rootDir/$rel";
+        if (file_exists($path)) cliErr("View already exists: $rel");
+        if (!is_dir(dirname($path))) @mkdir(dirname($path), 0775, true);
+        file_put_contents($path, "<?php\n/** @var \$this \\core\\Router */\n?>\n\n<section class=\"container\">\n    <h1>$name</h1>\n</section>\n");
+        cliOk("Created $rel");
+        echo "\n";
+        break;
+
+    case 'make:seeder':
+        cliHeader('Generator · Seeder');
+        $name = $argv[2] ?? null;
+        if (!$name) cliErr("Provide a seeder name. Example: php avnora make:seeder UserSeeder");
+        $className = str_ends_with($name, 'Seeder') ? $name : $name . 'Seeder';
+        $rel = createFile('seeders', $name, 'Seeder', "<?php\n\nuse core\\Application;\n\nclass $className\n{\n    public function run(): void\n    {\n        \$db = Application::\$app->db;\n        // Your seeding logic here\n    }\n}\n");
+        cliOk("Created $rel");
+        echo "\n";
+        break;
+
+    case 'make:migration':
+        cliHeader('Generator · Migration');
+        $name = $argv[2] ?? null;
+        if (!$name) cliErr("Provide a migration name. Example: php avnora make:migration posts");
+        $timestamp = date('Ymd_His');
+        $filename = "m{$timestamp}_{$name}";
+        $rel = createFile('migrations', $filename, '', "<?php\n\nuse core\\Blueprint;\nuse core\\Schema;\n\nclass $filename\n{\n    public function up(): void\n    {\n        Schema::create('$name', function (Blueprint \$table) {\n            \$table->id();\n            \$table->timestamps();\n        });\n    }\n\n    public function down(): void\n    {\n        Schema::dropIfExists('$name');\n    }\n}\n");
+        cliOk("Created $rel");
+        echo "\n";
+        break;
+
+    case 'make:job':
+        cliHeader('Generator · Background Job');
+        $name = $argv[2] ?? null;
+        if (!$name) cliErr("Provide a job name. Example: php avnora make:job SendWelcomeEmail");
+        $class = str_ends_with($name, 'Job') ? $name : $name . 'Job';
+        $rel = createFile('app/jobs', $name, 'Job', "<?php\n\ndeclare(strict_types=1);\n\nnamespace app\\jobs;\n\nclass $class\n{\n    public function handle(array \$payload): void\n    {\n        // Dispatch with: \\core\\Queue::push(self::class, ['user_id' => 1]);\n    }\n}\n");
+        cliOk("Created $rel");
+        echo "\n";
+        break;
+
+    case 'make:dto':
+        cliHeader('Generator · Typed DTO');
+        $name = $argv[2] ?? null;
+        if (!$name) cliErr("Provide a DTO name. Example: php avnora make:dto CreatePostDto");
+        $class = str_ends_with($name, 'Dto') ? $name : $name . 'Dto';
+        $rel = createFile('app/dtos', $name, 'Dto', "<?php\n\ndeclare(strict_types=1);\n\nnamespace app\\dtos;\n\nuse core\\Dto;\n\nclass $class extends Dto\n{\n    public string \$title;\n\n    public static function rules(): array\n    {\n        return [\n            'title' => 'required|string|min:3',\n        ];\n    }\n}\n");
+        cliOk("Created $rel");
+        echo "\n";
+        break;
+
+    case 'make:resource':
+        cliHeader('Generator · API Resource');
+        $name = $argv[2] ?? null;
+        if (!$name) cliErr("Provide a resource name. Example: php avnora make:resource UserResource");
+        $class = str_ends_with($name, 'Resource') ? $name : $name . 'Resource';
+        $rel = createFile('app/resources', $name, 'Resource', "<?php\n\ndeclare(strict_types=1);\n\nnamespace app\\resources;\n\nuse core\\Resource;\n\nclass $class extends Resource\n{\n    public function toArray(): array\n    {\n        return [\n            'id' => \$this->resource->id ?? null,\n        ];\n    }\n}\n");
+        cliOk("Created $rel");
+        echo "\n";
+        break;
+
+    case 'make:event':
+        cliHeader('Generator · Event Listener');
+        $name = $argv[2] ?? null;
+        if (!$name) cliErr("Provide a listener name. Example: php avnora make:event SendWelcomeListener");
+        $class = str_ends_with($name, 'Listener') ? $name : $name . 'Listener';
+        $rel = createFile('app/listeners', $name, 'Listener', "<?php\n\ndeclare(strict_types=1);\n\nnamespace app\\listeners;\n\nclass $class\n{\n    public static bool \$shouldQueue = false;\n\n    public function handle(array \$payload): void\n    {\n        // Register with: \\core\\Event::listen('user.registered', self::class);\n    }\n}\n");
+        cliOk("Created $rel");
+        echo "\n";
+        break;
+
+    case 'route:list':
+        cliHeader('Registered Routes');
+        $router = $app->router;
+        if (file_exists($rootDir . '/routes/web.php')) {
+            require_once $rootDir . '/routes/web.php';
+        }
+        if (file_exists($rootDir . '/routes/api.php')) {
+            require_once $rootDir . '/routes/api.php';
+        }
+        $routesByMethod = $router->getRoutes();
+        $total = 0;
+        printf("  %-8s %-28s %s\n", 'METHOD', 'PATH', 'HANDLER');
+        echo "  " . str_repeat('─', 64) . "\n";
+        foreach ($routesByMethod as $method => $routes) {
+            foreach ($routes as $path => $callbacks) {
+                $total++;
+                $parts = [];
+                foreach ((array)$callbacks as $cb) {
+                    if (is_string($cb)) {
+                        $parts[] = $cb;
+                    } elseif (is_array($cb) && count($cb) === 2 && is_string($cb[0]) && is_string($cb[1])) {
+                        $parts[] = $cb[0] . '@' . $cb[1];
+                    } elseif (is_object($cb)) {
+                        $parts[] = $cb instanceof \Closure ? 'Closure' : get_class($cb);
+                    } else {
+                        $parts[] = 'Callable';
+                    }
+                }
+                printf("  %-8s %-28s %s\n", strtoupper($method), $path, implode(' -> ', $parts));
+            }
+        }
+        if ($total === 0) {
+            cliInfo("No routes registered yet.");
+        } else {
+            echo "\n";
+            cliInfo("Total: $total route(s).");
+        }
+        echo "\n";
+        break;
+
+    case 'queue:work':
+        cliHeader('Queue Worker');
+        $once = in_array('--once', $argv, true);
+        if ($once) {
+            $res = Queue::workOnce();
+            if ($res === null) {
+                cliInfo("No pending jobs in queue.");
+            } elseif ($res['status'] === 'processed') {
+                cliOk("Processed job #{$res['id']} ({$res['job']}).");
+            } else {
+                cliErr("Job #{$res['id']} ({$res['job']}) failed: " . ($res['error'] ?? 'Unknown error'));
+            }
+            echo "\n";
+            break;
+        }
+        cliInfo("Listening for background jobs (Ctrl+C to stop)...");
+        while (true) {
+            $res = Queue::workOnce();
+            if ($res === null) {
+                sleep(1);
+                continue;
+            }
+            if ($res['status'] === 'processed') {
+                cliOk("Processed job #{$res['id']} ({$res['job']}).");
+            } else {
+                cliWarn("Failed job #{$res['id']} ({$res['job']}): " . ($res['error'] ?? 'Unknown error'));
+            }
+        }
+
+    case 'cache:clear':
+        cliHeader('Cache Clear');
+        $cleared = Cache::flush();
+        if ($cleared === 0) {
+            cliInfo("Cache is already empty.");
+        } else {
+            cliOk("Cleared $cleared cached item(s).");
+        }
+        echo "\n";
+        break;
+
+    case 'health':
+        cliHeader('System Health Actuator');
+        $report = Health::check();
+        $statusOk = $report['status'] === 'ok';
+        $statusOk ? cliOk("Status: OK") : cliWarn("Status: DEGRADED");
+        cliInfo("Database (" . $report['checks']['database']['driver'] . "): " . ($report['checks']['database']['ok'] ? 'Connected' : 'Failed'));
+        cliInfo("Storage Writable: " . ($report['checks']['storage']['ok'] ? 'Yes' : 'No'));
+        cliInfo("Memory: " . $report['metrics']['memory_mb'] . " MB | Pending Jobs: " . $report['metrics']['pending_jobs']);
+        echo "\n";
+        break;
+
+    case 'docs:generate':
+        cliHeader('OpenAPI 3.0 Spec Generator');
+        $router = $app->router;
+        if (file_exists($rootDir . '/routes/web.php')) require_once $rootDir . '/routes/web.php';
+        if (file_exists($rootDir . '/routes/api.php')) require_once $rootDir . '/routes/api.php';
+        $outDir = $rootDir . '/storage/docs';
+        if (!is_dir($outDir)) @mkdir($outDir, 0775, true);
+        $outFile = $outDir . '/openapi.json';
+        file_put_contents($outFile, OpenApi::toJson($router));
+        cliOk("Generated OpenAPI spec: storage/docs/openapi.json");
+        echo "\n";
+        break;
+
+    case 'schedule:run':
+        cliHeader('Task Scheduler');
+        $scheduler = new Scheduler();
+        $scheduleFile = $rootDir . '/routes/schedule.php';
+        if (file_exists($scheduleFile)) {
+            require $scheduleFile;
+        }
+        $ran = $scheduler->runDue();
+        if (empty($ran)) {
+            cliInfo("No scheduled tasks are due right now.");
+        } else {
+            foreach ($ran as $taskName) {
+                cliOk("Executed scheduled task: $taskName");
+            }
+        }
+        echo "\n";
+        break;
+
+    case 'optimize':
+        cliHeader('Config & Route Optimizer');
+        $cacheDir = $rootDir . '/storage/framework/cache';
+        if (!is_dir($cacheDir)) @mkdir($cacheDir, 0775, true);
+        $compiledConfig = '<?php return ' . var_export($config, true) . ';';
+        file_put_contents($cacheDir . '/config.php', $compiledConfig);
+        cliOk("Cached configuration to storage/framework/cache/config.php");
+        cliInfo("Tip: Run 'php avnora optimize:clear' when changing config.php.");
+        echo "\n";
+        break;
+
+    case 'optimize:clear':
+        cliHeader('Clear Optimization Cache');
+        $cfgCache = $rootDir . '/storage/framework/cache/config.php';
+        if (file_exists($cfgCache)) {
+            unlink($cfgCache);
+            cliOk("Removed cached config.");
+        } else {
+            cliInfo("No optimization cache found.");
+        }
+        echo "\n";
+        break;
+
+    case 'deploy:init':
+        cliHeader('Production Deploy Generator (FrankenPHP)');
+        $dockerfile = "FROM dunglas/frankenphp:php8.4\nWORKDIR /app\nCOPY . /app\nRUN install-php-extensions pdo_mysql pdo_pgsql opcache\nEXPOSE 80 443\n";
+        $caddyfile = "{\n    frankenphp\n}\n:80 {\n    root * /app\n    php_server\n}\n";
+        file_put_contents($rootDir . '/Dockerfile', $dockerfile);
+        file_put_contents($rootDir . '/Caddyfile', $caddyfile);
+        cliOk("Generated Dockerfile (FrankenPHP PHP 8.4 + OPcache)");
+        cliOk("Generated Caddyfile");
+        echo "\n";
+        break;
+
+    case 'tinker':
+        cliHeader('Interactive REPL (type "exit" to quit)');
+        while (true) {
+            echo cliColor("avnora> ", "1;35");
+            $line = fgets(STDIN);
+            if ($line === false) break;
+            $line = trim($line);
+            if ($line === '' ) continue;
+            if ($line === 'exit' || $line === 'quit') break;
+            try {
+                $code = str_ends_with($line, ';') ? $line : "return ($line);";
+                $res = eval($code);
+                if ($res !== null) {
+                    var_export($res);
+                    echo "\n";
+                }
+            } catch (\Throwable $e) {
+                cliWarn(get_class($e) . ': ' . $e->getMessage());
+            }
+        }
+        echo "\n";
+        break;
+
+    case 'key:generate':
+        cliHeader('Application Key');
+        $envPath = $rootDir . '/.env';
+        if (!file_exists($envPath) && file_exists($rootDir . '/.env.example')) {
+            copy($rootDir . '/.env.example', $envPath);
+            cliInfo("Created .env from .env.example.");
+        }
+        $key = base64_encode(random_bytes(32));
+        $env = file_exists($envPath) ? (string)file_get_contents($envPath) : '';
+        if (strpos($env, 'APP_KEY=') === false) {
+            $env = rtrim($env) . "\nAPP_KEY=$key\n";
+        } else {
+            $env = (string)preg_replace('/APP_KEY=.*/', "APP_KEY=$key", $env);
+        }
+        file_put_contents($envPath, $env);
+        cliOk("Application key generated: $key");
+        echo "\n";
+        break;
+
+    case 'clear:logs':
+        cliHeader('Clear Logs');
+        $files = glob($rootDir . '/storage/logs/*.log') ?: [];
+        $count = 0;
+        foreach ($files as $file) {
+            if (@unlink($file)) $count++;
+        }
+        if ($count === 0) {
+            cliInfo("No log files to clear.");
+        } else {
+            cliOk("Cleared $count log file(s).");
+        }
+        echo "\n";
+        break;
+
+    case 'down':
+        cliHeader('Maintenance Mode');
+        $fwDir = $rootDir . '/storage/framework';
+        if (!is_dir($fwDir)) @mkdir($fwDir, 0775, true);
+        file_put_contents($fwDir . '/down', json_encode(['time' => time()]));
+        cliWarn("Application is now in maintenance mode (HTTP 503).");
+        echo "\n";
+        break;
+
+    case 'up':
+        cliHeader('Maintenance Mode');
+        $downFile = $rootDir . '/storage/framework/down';
+        if (file_exists($downFile)) {
+            unlink($downFile);
+            cliOk("Application is now live.");
+        } else {
+            cliInfo("Application is already live.");
+        }
+        echo "\n";
+        break;
+
+    case 'env:example':
+        cliHeader('Environment Sync');
+        $envPath = $rootDir . '/.env';
+        if (!file_exists($envPath)) cliErr(".env file not found.");
+        $env = (string)file_get_contents($envPath);
+        $example = (string)preg_replace('/=.*$/m', '=', $env);
+        file_put_contents($rootDir . '/.env.example', $example);
+        cliOk("Synchronized .env.example from .env.");
+        echo "\n";
+        break;
+
+    case 'about':
+        cliHeader('AvnoraPHP Framework v1.0.0');
+        $rows = [
+            ['Tagline', "Engineering What's Next."],
+            ['PHP Version', PHP_VERSION],
+            ['Environment', (string)env('APP_ENV', 'local')],
+            ['Debug Mode', Debugger::isDebug() ? 'Enabled (Interactive Debugger)' : 'Disabled (Production)'],
+            ['Database', (string)env('DB_CONNECTION', 'sqlite')],
+            ['Pending Jobs', (string)Queue::pendingCount()],
+        ];
+        foreach ($rows as [$k, $v]) {
+            printf("  %-18s %s\n", $k . ':', $v);
+        }
+        echo "\n";
+        break;
+
+    case 'security:audit':
+        cliHeader('10-Layer Security Audit');
+        $checks = [
+            ['1. App Key (Encryption)', (string)env('APP_KEY', '') !== ''],
+            ['2. Production Debug Flag', !(strtolower((string)env('APP_ENV', 'local')) === 'production' && Debugger::isDebug())],
+            ['3. Security Headers (Router)', strpos((string)file_get_contents($rootDir . '/core/Router.php'), 'Permissions-Policy') !== false],
+            ['4. CSRF Middleware & Helper', class_exists(\core\middlewares\CsrfMiddleware::class) && function_exists('csrf_field')],
+            ['5. XSS Escaping Helper', function_exists('e')],
+            ['6. Session Fixation Guard', method_exists(\core\Session::class, 'regenerate')],
+            ['7. Rate Limit Middleware', class_exists(\core\middlewares\RateLimitMiddleware::class)],
+            ['8. CORS Middleware', class_exists(\core\middlewares\CorsMiddleware::class)],
+            ['9. Input & Upload Security', method_exists(\core\Request::class, 'validate') && class_exists(\core\Security::class)],
+            ['10. .htaccess Path Lock', strpos((string)file_get_contents($rootDir . '/.htaccess'), 'seeders|resources') !== false],
+        ];
+        $passed = 0;
+        foreach ($checks as [$label, $ok]) {
+            if ($ok) $passed++;
+            $tag = $ok ? cliColor('[PASS]', '1;32') : cliColor('[WARN]', '1;33');
+            printf("  %-34s %s\n", $label, $tag);
+        }
+        echo "  " . str_repeat('─', 44) . "\n";
+        cliInfo("Score: $passed/" . count($checks) . " layers verified.");
+        echo "\n";
+        break;
+
+    case 'serve':
+        $port = $argv[2] ?? 7272;
+        cliHeader('Development Server');
+        cliOk("Listening on http://localhost:$port");
+        cliInfo("Press Ctrl+C to stop.");
+        echo "\n";
+        passthru("php -S localhost:$port -t \"$rootDir\" \"$rootDir/index.php\"");
+        break;
+
+    case 'test':
+        cliHeader('Test Runner');
+        $testsDir = $rootDir . '/tests';
+        if (!is_dir($testsDir)) {
+            cliErr("No tests/ directory found.");
+        }
+        $files = glob($testsDir . '/*Test.php') ?: [];
+        if (empty($files)) {
+            cliInfo("No *Test.php files found in tests/.");
+            echo "\n";
+            break;
+        }
+        $passed = 0;
+        $failed = 0;
+        $start = microtime(true);
+        foreach ($files as $file) {
+            require_once $file;
+            $class = pathinfo($file, PATHINFO_FILENAME);
+            if (!class_exists($class)) continue;
+            $instance = new $class();
+            foreach (get_class_methods($instance) as $method) {
+                if (!str_starts_with($method, 'test')) continue;
+                try {
+                    if (method_exists($instance, 'setUp')) $instance->setUp();
+                    $instance->$method();
+                    if (method_exists($instance, 'tearDown')) $instance->tearDown();
+                    $passed++;
+                    echo "  " . cliColor("[PASS]", "1;32") . " {$class}::{$method}\n";
+                } catch (\Throwable $e) {
+                    $failed++;
+                    echo "  " . cliColor("[FAIL]", "1;31") . " {$class}::{$method} - " . $e->getMessage() . "\n";
+                }
+            }
+        }
+        $elapsed = round((microtime(true) - $start) * 1000, 2);
+        echo "  " . str_repeat('─', 44) . "\n";
+        if ($failed > 0) {
+            cliErr("Tests: $passed passed, $failed failed ({$elapsed}ms)");
+        }
+        cliOk("Tests: $passed passed, 0 failed ({$elapsed}ms)");
+        echo "\n";
+        break;
+
+    case 'help':
+    case '--help':
+    case '-h':
+        cliHeader('CLI v1.0.0 — Engineering What\'s Next.');
+        echo "  Usage: php avnora <command> [args]\n\n";
+        echo "  " . cliColor("Database:", "1;35") . "\n";
+        echo "    migrate                  Apply pending database migrations\n";
+        echo "    migrate:rollback [N]     Rollback the last N migrations\n";
+        echo "    migrate:fresh            Drop all tables and re-run migrations\n";
+        echo "    migrate:status           Show migration status\n";
+        echo "    seed [NAME]              Run database seeders\n\n";
+        echo "  " . cliColor("Generators:", "1;35") . "\n";
+        echo "    make:controller NAME     Create a new controller\n";
+        echo "    make:model NAME          Create a new model\n";
+        echo "    make:middleware NAME     Create a new middleware\n";
+        echo "    make:migration NAME      Create a new Schema migration\n";
+        echo "    make:seeder NAME         Create a new seeder\n";
+        echo "    make:view NAME           Create a new view\n";
+        echo "    make:job NAME            Create a new background job\n";
+        echo "    make:dto NAME            Create a new typed Request DTO\n";
+        echo "    make:resource NAME       Create a new API Resource\n";
+        echo "    make:event NAME          Create a new Event listener\n\n";
+        echo "  " . cliColor("Queue & Cache:", "1;35") . "\n";
+        echo "    queue:work [--once]      Process background jobs\n";
+        echo "    cache:clear              Flush file cache\n\n";
+        echo "  " . cliColor("Diagnostics & App:", "1;35") . "\n";
+        echo "    serve [PORT]             Start development server (default: 7272)\n";
+        echo "    test                     Run the test suite\n";
+        echo "    tinker                   Interactive PHP REPL\n";
+        echo "    health                   Run system health & metrics check\n";
+        echo "    docs:generate            Generate OpenAPI 3.0 spec (storage/docs/openapi.json)\n";
+        echo "    schedule:run             Execute due scheduled tasks\n";
+        echo "    optimize                 Cache configuration for production\n";
+        echo "    optimize:clear           Clear cached optimization files\n";
+        echo "    deploy:init              Generate FrankenPHP Dockerfile & Caddyfile\n";
+        echo "    route:list               List all registered routes\n";
+        echo "    security:audit           Run 10-layer security audit\n";
+        echo "    about                    Display framework & runtime status\n";
+        echo "    key:generate             Generate APP_KEY in .env\n";
+        echo "    env:example              Sync .env.example from .env\n";
+        echo "    clear:logs               Delete all log files\n";
+        echo "    down / up                Toggle maintenance mode\n\n";
+        break;
+
+    default:
+        cliHeader('Unknown Command');
+        cliErr("Command '$command' not found. Run 'php avnora help' to see all commands.");
+}

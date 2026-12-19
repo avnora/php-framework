@@ -3,53 +3,48 @@
   <img alt="AvnoraPHP" src=".github/assets/logo-light.svg" height="56">
 </picture>
 
-**PHP framework** from [Avnora](https://github.com/avnora). [One sentence: what it does, and for whom.]
+**Flagship PHP framework** from **AVNORA** — *Engineering What's Next.*
 
-> [!NOTE]
-> **AvnoraPHP is planned.** There is nothing to install yet. Follow this repository to hear when it can be tried.
+AvnoraPHP is a fast, zero-bloat PHP 8.4+ framework designed for developers who want Laravel-grade productivity with minimal overhead, strict typing, and built-in security.
 
-## Install
+---
 
-Requires [language and minimum version].
+## Quick Start
 
 ```sh
-composer require avnora/php-framework
+php avnora key:generate
+php avnora migrate
+php avnora serve
 ```
 
-## Quick start
+Visit:
+- `http://localhost:7272/` — AvnoraPHP welcome page
+- `http://localhost:7272/docs` — Auto-generated OpenAPI 3.0 explorer
+- `http://localhost:7272/health` — System health & metrics actuator
 
-```
-[The shortest complete example that does something useful. It must run as written.]
-```
+---
 
-[One sentence on what the reader should see.]
+## Core Capabilities
 
-## What it does
+- **Router & DI Container:** Named routes, route groups, PHP 8 attribute routing (`#[Get]`, `#[Post]`, `#[Put]`, `#[Patch]`, `#[Delete]`), Express-style + controller middleware pipelines, and `ReflectionClass` auto-wiring.
+- **Database, Schema & ORM:** Isolated `QueryBuilder`, cross-DB `Schema` Builder (SQLite, MySQL, PostgreSQL), `DbModel` Active Record (`hasOne`, `hasMany`, `belongsTo`, `with()`), `SoftDeletes`, transactions, and query profiler.
+- **Unified Auth & Security:** Session auth + Sanctum-style SHA-256 Bearer tokens (`Auth::createToken()`), 2FA `Totp` (RFC 6238), `Gate` RBAC + `RoleMiddleware`, 10-layer security headers, CSRF, rate limiting, `IdempotencyMiddleware`, `SignedUrl`, and AES-256-GCM encryption.
+- **Modern Backend Batteries:** `Event` bus (sync & queued), `Queue` background jobs, `Scheduler` cron engine, `Cache`, `Storage`, `Http` resilient client, `Lock`, `Audit`, `Feature` flags, `Lang` (`__()`), `Dto`, `Resource`, and `Sse` real-time streaming.
+- **Developer Experience:** Interactive `Debugger` (code frames + stack trace + `dd()`/`dump()`), `TestCase` & `HttpTestCase` runner, `tinker` REPL, and FrankenPHP `deploy:init`.
 
-- [A specific ability, not an adjective]
-- [A specific ability]
-- [A specific ability]
+---
 
-## What it does not do
+## CLI Reference (`php avnora`)
 
-- [A limit people will run into, and what to use instead]
+| Category | Commands |
+|---|---|
+| **Database** | `migrate`, `migrate:rollback [N]`, `migrate:fresh`, `migrate:status`, `seed [NAME]` |
+| **Generators** | `make:controller`, `make:model`, `make:middleware`, `make:migration`, `make:seeder`, `make:view`, `make:job`, `make:dto`, `make:resource`, `make:event` |
+| **Queue & Cache** | `queue:work [--once]`, `cache:clear`, `schedule:run` |
+| **Diagnostics & Ops** | `serve [PORT]`, `test`, `tinker`, `route:list`, `health`, `docs:generate`, `security:audit`, `about`, `optimize`, `optimize:clear`, `deploy:init`, `key:generate`, `down` / `up` |
 
-## Documentation
+---
 
-- [Guide]([link])
-- [Reference]([link])
-- [Upgrade guides]([link])
+## License
 
-## Supported versions
-
-| Version | [Language] | Security fixes until |
-|---|---|---|
-| [0.x] | [versions] | [date] |
-
-## Contributing
-
-Start with the [contributing guide](https://github.com/avnora/.github/blob/main/CONTRIBUTING.md). Issues marked [good first issue](https://github.com/avnora/php-framework/labels/good%20first%20issue) are small and clearly described. Report security problems [privately](https://github.com/avnora/php-framework/security).
-
-## Licence
-
-[MIT](LICENSE)
+MIT — see [LICENSE](LICENSE).
